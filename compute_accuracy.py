@@ -11,14 +11,14 @@ random.seed(12345)
 
 def extract_answer(text, level):
     if level == 'l1':
-        pattern = r"answer is \(?([A-J])\)?"
+        pattern = r"answer is \(?([A-J])\b\)?"
         match = re.search(pattern, text)
         if match:
             return match.group(1)
         else:
             return None
     elif level == 'l2':
-        pattern = r"answer is \(?([A-J])\)?"
+        pattern = r"answer is \(?([A-J])\b\)?"
         match = re.search(pattern, text)
         if match:
             return match.group(1)
@@ -27,7 +27,7 @@ def extract_answer(text, level):
 
 
 def extract_again(text):
-    match = re.search(r'.*[aA]nswer:\s*([A-J])', text)
+    match = re.search(r'.*[aA]nswer:\s*([A-J])\b', text)
     if match:
         return match.group(1)
     else:

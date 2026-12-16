@@ -36,7 +36,7 @@ from rich import box
 # -------------------------------------------------------------------------
 # Global Configuration & Patterns
 # -------------------------------------------------------------------------
-_PATTERNS = (r"answer is \(?([A-J])\)?", r"[aA]nswer:\s*([A-J])", r"\b[A-J]\b")
+_PATTERNS = (r"answer is \(?([A-J])\b\)?", r"[aA]nswer:\s*([A-J])\b", r"\b[A-J]\b")
 API_KEY = ""
 args = None
 GLOBAL_TOKENIZER = None

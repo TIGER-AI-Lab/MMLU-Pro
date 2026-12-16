@@ -109,7 +109,7 @@ def generate_cot_prompt(val_df, curr, k):
 
 
 def extract_answer(text):
-    pattern = r"answer is \(?([A-J])\)?"
+    pattern = r"answer is \(?([A-J])\b\)?"
     match = re.search(pattern, text)
     if match:
         return match.group(1)
@@ -119,7 +119,7 @@ def extract_answer(text):
 
 
 def extract_again(text):
-    match = re.search(r'.*[aA]nswer:\s*([A-J])', text)
+    match = re.search(r'.*[aA]nswer:\s*([A-J])\b', text)
     if match:
         return match.group(1)
     else:
