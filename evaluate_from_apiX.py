@@ -1146,6 +1146,19 @@ async def streaming_request(
 # -------------------------------------------------------------------------
 # Result Management
 # -------------------------------------------------------------------------
+def count_results(res):
+    category_record = {}
+    for each in res:
+        stats = category_record.setdefault(
+            each["category"], {"corr": 0.0, "wrong": 0.0}
+        )
+        if each.get("pred") and each["pred"] == each["answer"]:
+            stats["corr"] += 1
+        else:
+            stats["wrong"] += 1
+    return category_record
+
+
 def update_result(output_res_path):
     category_record = {}
     res = []
@@ -1155,15 +1168,7 @@ def update_result(output_res_path):
             if os.path.exists(output_res_path):
                 with open(output_res_path, "r") as fi:
                     res = json.load(fi)
-                for each in res:
-                    cat = each["category"]
-                    category_record.setdefault(cat, {"corr": 0.0, "wrong": 0.0})
-                    if not each.get("pred"):
-                        category_record[cat]["wrong"] += 1
-                    elif each["pred"] == each["answer"]:
-                        category_record[cat]["corr"] += 1
-                    else:
-                        category_record[cat]["wrong"] += 1
+                category_record = count_results(res)
             success = True
         except Exception:
             time.sleep(2)
@@ -1192,6 +1197,7 @@ def save_res(res, output_res_path):
             uniq.append(each)
     with open(output_res_path, "w") as fo:
         fo.write(json.dumps(uniq))
+    return uniq
 
 
 def save_summary(category_record, output_summary_path):
@@ -1324,6 +1330,17 @@ async def evaluate_subject_async(
                         await asyncio.sleep(delay)
                 last_start_time = time.time()
 
+        def save_prediction(each, pred, response):
+            with file_lock:
+                each["pred"] = pred
+                each["model_outputs"] = response
+                res, _ = update_result(output_res_path)
+                saved = save_res(merge_result(res, each), output_res_path)
+                save_summary(
+                    count_results(saved),
+                    os.path.join(args.output_dir, f"{subject}_summary.json"),
+                )
+
         async def process_one(question_num, each):
             nonlocal client, tracker
             stop_event = threading.Event()
@@ -1379,12 +1396,7 @@ async def evaluate_subject_async(
 
                     if kill_flag:
                         tracker.log(f"Q{question_num} killed")
-                        with file_lock:
-                            each["pred"] = None
-                            each["model_outputs"] = "Killed by user"
-                            res, _ = update_result(output_res_path)
-                            res = merge_result(res, each)
-                            save_res(res, output_res_path)
+                        save_prediction(each, None, "Killed by user")
                         tracker.complete_question(
                             question_num, token_count=0, success=False
                         )
@@ -1432,12 +1444,7 @@ async def evaluate_subject_async(
                         restart_flag, kill_flag = tracker.get_flags(question_num)
                         if kill_flag:
                             tracker.log(f"Q{question_num} killed during req")
-                            with file_lock:
-                                each["pred"] = None
-                                each["model_outputs"] = "Killed by user"
-                                res, _ = update_result(output_res_path)
-                                res = merge_result(res, each)
-                                save_res(res, output_res_path)
+                            save_prediction(each, None, "Killed by user")
                             tracker.complete_question(
                                 question_num, token_count=0, success=False
                             )
@@ -1496,21 +1503,7 @@ async def evaluate_subject_async(
             if GLOBAL_QUIT_REQUESTED:
                 return
 
-            with file_lock:
-                res, category_record = update_result(output_res_path)
-                category_record.setdefault(subject, {"corr": 0.0, "wrong": 0.0})
-                each["pred"] = final_pred
-                each["model_outputs"] = final_response
-                if final_pred is not None and final_pred == each["answer"]:
-                    category_record[subject]["corr"] += 1
-                else:
-                    category_record[subject]["wrong"] += 1
-                res = merge_result(res, each)
-                save_res(res, output_res_path)
-                save_summary(
-                    category_record,
-                    os.path.join(args.output_dir, f"{subject}_summary.json"),
-                )
+            save_prediction(each, final_pred, final_response)
 
             if final_pred is not None and final_pred == each["answer"]:
                 tracker.complete_question(
