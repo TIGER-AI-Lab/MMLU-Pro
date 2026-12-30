@@ -1170,6 +1170,33 @@ def update_result(output_res_path):
     return res, category_record
 
 
+def validated_processed_ids(test_data, existing_res):
+    """Only resume when each saved ID identifies the same question and grade."""
+    current = {}
+    for row in test_data:
+        qid = row["question_id"]
+        if qid in current:
+            raise ValueError(f"Duplicate question_id {qid} in test data")
+        current[qid] = row
+
+    processed = set()
+    for row in existing_res:
+        qid = row["question_id"]
+        if qid in processed:
+            raise ValueError(f"Duplicate question_id {qid} in saved results")
+        question = current.get(qid)
+        if question is None or any(
+            row.get(field) != question[field]
+            for field in ("category", "question", "options", "answer")
+        ):
+            raise ValueError(
+                f"Saved question_id {qid} does not match the current test data. "
+                "Use a separate --output_dir for this run."
+            )
+        processed.add(qid)
+    return processed
+
+
 def merge_result(res, curr):
     for i, entry in enumerate(res):
         if (
@@ -1226,6 +1253,9 @@ async def evaluate_subject_async(
     subject, test_data, dev_df, output_res_path, total_q, num_workers
 ):
     global RENDERING_ACTIVE
+    existing_res, _ = update_result(output_res_path)
+    processed_ids = validated_processed_ids(test_data, existing_res)
+
     buffer_clear()
     RENDERING_ACTIVE = True
 
@@ -1251,9 +1281,6 @@ async def evaluate_subject_async(
 
         keyboard_thread.start()
         await asyncio.sleep(0.5)
-
-        existing_res, _ = update_result(output_res_path)
-        processed_ids = {e["question_id"] for e in existing_res}
 
         rerun_maxtoken = getattr(args, "rerun_maxtoken", False)
         rerun_unknown = getattr(args, "rerun_unknown", False)
